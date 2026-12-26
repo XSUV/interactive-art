@@ -3,7 +3,7 @@ const terms = [
     ['雨水', -1, 6, '一滴雨，敲开一池春水'],
     ['惊蛰', -1, 7, '一道春雷，惊醒山河'],
     ['春分', -1, 8, '纸鸢乘风，昼夜平分'],
-    ['清明', -1, 9, '一叶舟，划开两岸春色'],
+    ['清明', -1, 1, '一炷清香，遥寄故人'],
     ['谷雨', 2, 10, '新茶叶上，留住最后一场春雨'],
     ['立夏', 4, 2, '小荷初露，一池入夏'],
     ['小满', 16, 3, '麦粒渐盈，还留几分青'],
@@ -155,11 +155,13 @@ function clock(initial, notify) {
             c.restore();
             return;
         }
-        const snow = i >= 19 && i !== 23, rain = [1, 2, 5].includes(i), autumn = [12, 13, 17, 18].includes(i);
+        const snow = i >= 19 && i !== 23, rain = [1, 2, 4, 5].includes(i), autumn = [12, 13, 17, 18].includes(i);
         for (let j = 0; j < (rain ? 58 : snow ? 64 : 25); j++) {
             const seed = j * 71.791, sp = mod(seed, 1), speed = (.028 + sp * .042) * (rain ? 12 : snow ? 2.2 : autumn ? 1.75 : .42);
             const x = W * mod(seed * .33 + .042 * Math.sin(t * .4 + seed), 1), y = H * mod(seed * .16 + t * speed * (rain || snow || autumn ? 1 : -1), 1);
             c.globalAlpha = (.34 + .25 * Math.sin(seed + t * 1.3)) * (.34 + sp * .63);
+            if (i === 4)
+                c.globalAlpha *= .32;
             if (rain)
                 line(x, y, x - 1.7 * S, y + 14 * S, '#ddf1e7', .68 * S);
             else if (autumn && j % 3 === 1) {
@@ -210,6 +212,8 @@ function clock(initial, notify) {
             c.fillStyle = shadow;
             c.fillRect(-203, -203, 406, 406);
         }
+        if (i === 4)
+            offerings(f / 1000);
         for (let j = 0; j < 24; j++) {
             const v = j * step, lit = j === i, rr = lit ? 174 : 169;
             const x = Math.sin(v) * rr, y = -Math.cos(v) * rr;
@@ -313,6 +317,115 @@ function clock(initial, notify) {
             halo(0, -142, 49, '188,198,255', .81);
             fork(0, 0, 0, -143, 1.35 + power * .85, 32, false);
         }
+        // Qingming paper offerings drift upwards, quietly turning along a central crease.
+        function offerings(age) {
+            c.save();
+            const sheets = [
+                [-79, 3, 16, .3], [-29, -77, 12, 1.2], [42, 46, 14, 2.4], [-42, 92, 8, 3.1],
+                [82, 9, 7, 4.2], [-114, -65, 6, 5.2], [1, 55, 5, 6.4], [13, -111, 5, 1.1]
+            ];
+            for (const [x, y, r, offset] of sheets) {
+                const u = age * (.77 + .026 * r), p = mod(y - 44 * (u - .55) + 130, 260) - 130;
+                const v = offset + 2.84 * u, px = x + 13 * Math.sin(v * .7) + 9 * Math.sin(p * .032 + v * .4);
+                const depth = clamp((135 - Math.hypot(px, p)) / 31);
+                if (depth < .01)
+                    continue;
+                c.save();
+                c.translate(px, p);
+                c.rotate(.61 * Math.sin(v) + offset + u * .46);
+                const angle = .82 * Math.sin(v * .85 + .16) + .18;
+                const lean = r * (.29 + .18 * Math.cos(v));
+                c.scale(r * (.25 + .75 * Math.abs(angle)), r);
+                c.globalAlpha = depth * (r > 9 ? .95 : .67);
+                const paper = c.createLinearGradient(-1, -.22, 1, .26);
+                paper.addColorStop(0, '#908675');
+                paper.addColorStop(.36, '#f3e9d4');
+                paper.addColorStop(.51, '#efe7d7');
+                paper.addColorStop(.54, '#aba697');
+                paper.addColorStop(.88, '#e1dbbf');
+                paper.addColorStop(1, '#856c54');
+                c.fillStyle = paper;
+                // Round cut paper with a square central opening and gently buckled edges.
+                c.beginPath();
+                for (let j = 0; j <= 36; j++) {
+                    const q = j * turn / 36, xx = Math.cos(q), yy = Math.sin(q);
+                    const xx1 = xx * (1 + .07 * Math.sin(q * 7 + offset)) + .085 * yy * yy;
+                    const yy1 = yy + xx * xx * lean / r + .053 * Math.cos(q * 9) + .064 * Math.sin(q * 5 + offset);
+                    if (!j)
+                        c.moveTo(xx1, yy1);
+                    else
+                        c.lineTo(xx1, yy1);
+                }
+                c.closePath();
+                c.moveTo(-.26, -.25);
+                c.lineTo(-.26, .27);
+                c.lineTo(.26, .27);
+                c.lineTo(.26, -.25);
+                c.closePath();
+                c.fill();
+                // A singed fragment curling away from the lower edge.
+                if (r > 9) {
+                    polygon([-.82, .78, -.69, .79, -.55, .84, -.39, .97, -.13, 1.02, -.48, 1.04, -.66, .98], '#6b5240');
+                    line(-.64, .92, -.48, 1.02, '#ed9957', .047);
+                    line(-.22, .32, -.52, .91, 'rgba(107,93,71,.25)', .03);
+                }
+                line(-.05, -.92, -.05, -.35, 'rgba(255,255,238,.58)', .04);
+                line(-.05, .36, -.05, .97, 'rgba(255,255,238,.58)', .04);
+                c.restore();
+            }
+            c.restore();
+        }
+        function incense() {
+            const age = f / 1000, fire = .8 + .12 * Math.sin(age * 8) + .07 * Math.sin(age * 17);
+            c.save();
+            // A red bamboo handle and a cylindrical stick of sandalwood.
+            line(0, -6, 0, -126, '#271b16', 5.2);
+            line(0, -6, 0, -38, '#a63725', 3.7);
+            line(-1, -12, -1, -38, '#ee9266', .76);
+            line(0, -38, 0, -116, '#b7834b', 4.3);
+            line(-1.25, -38, -1.25, -115, '#ffe3a6', 1.1);
+            line(1.53, -38, 1.53, -117, '#5d3626', .8);
+            for (let j = 0; j < 17; j++)
+                line(-1.7, -39 - j * 4.5, 1.7, -38.6 - j * 4.5, 'rgba(54,26,10,.18)', .48);
+            line(0, -114, 0, -124, '#44201b', 4.4);
+            line(0, -117, 0, -124, '#ff4a1e', 4.6);
+            line(0, -119, 0, -124, '#ffd382', 2.5);
+            polygon([-2.1, -122, -2.8, -129, -1.5, -132, .5, -130, 2.1, -131, 2.2, -123, .6, -121], '#c3b9a7', '#e5ded2', .35);
+            for (let j = 0; j < 5; j++)
+                line(-2.1, -124 - j * 1.36, 1.7, -123 - j * 1.26, 'rgba(52,44,37,.65)', .58);
+            halo(0, -121, 28, '255,62,11', fire);
+            halo(0, -121, 12, '255,126,37', fire);
+            disk(0, -121, 1.98, '#fff1c5');
+            c.translate(0, -130);
+            c.rotate(-a);
+            // Smoke rises in world coordinates even while the dial is turning.
+            for (let j = 0; j < 12; j++) {
+                const k = j / 11 - .5;
+                const mist = c.createLinearGradient(0, 1, 0, -108);
+                mist.addColorStop(0, 'rgba(243,238,221,.32)');
+                mist.addColorStop(.22, 'rgba(236,242,236,.19)');
+                mist.addColorStop(.58, 'rgba(202,224,231,.095)');
+                mist.addColorStop(1, 'rgba(207,226,238,0)');
+                c.beginPath();
+                c.moveTo(0, 1);
+                for (let m = 1; m <= 41; m++) {
+                    const v = m / 41;
+                    const dx = -99 * Math.pow(v, 1.37) + Math.sin(v * 14 - age * 3.1 + k * .77) * 16 * Math.sqrt(v) + k * 26 * v;
+                    const dy = -96 * v + 7 * Math.sin(v * 11 - age * 2 + k * 2) * v;
+                    c.lineTo(dx, dy);
+                }
+                c.strokeStyle = mist;
+                c.lineWidth = 1.12 + 2.2 * (.5 - Math.abs(k));
+                c.lineJoin = 'round';
+                c.stroke();
+            }
+            for (let j = 0; j < 7; j++) {
+                const p = mod(age * .72 + j * .37, 1);
+                c.globalAlpha = .86 * (1 - p);
+                disk(-p * (9 + 5 * j) + Math.sin(p * 8 + j) * 4, -p * (25 + j * 6), .58 + (1 - p) * .42, '#ffb666');
+            }
+            c.restore();
+        }
         function sceneHand(h) {
             const wave = Math.sin(t * 4.3), mist = '#e4f6ff';
             if (h === 1) {
@@ -361,28 +474,8 @@ function clock(initial, notify) {
                 }
                 c.restore();
             }
-            else if (h === 4) {
-                const yy = -81 - 29 * (running ? phase : .5 + .5 * Math.sin(t * 1.1));
-                for (let side = -1; side <= 1; side += 2) {
-                    for (let k = 0; k < 23; k++) {
-                        const p = mod(k / 23 + t * .6, 1);
-                        c.globalAlpha = (1 - p) * .9;
-                        line(side * p * 21, yy + 10 + p * 87, side * (p * 21 + .9 + 2 * Math.sin(p * 35)), yy + 14 + p * 87, '#d3f7f7', .7 + 1.6 * Math.sin(p * 26) ** 2);
-                    }
-                }
-                c.globalAlpha = 1;
-                line(0, -3, 0, yy, 'rgba(232,249,245,.77)', 1.35);
-                c.save();
-                c.translate(0, yy);
-                c.rotate(.045 * Math.sin(t * 4));
-                polygon([0, -23, 5, -14, 6, 13, 3, 22, -4, 22, -6, 9, -5, -14], '#502514', '#f7cd88', 1.45);
-                polygon([-5, -7, 5, -8, 6, 10, -5, 9], '#c98c50', '#f6d491');
-                for (let m = -4; m < 9; m += 3)
-                    line(-5, m, 5, m - 1, '#6d381a', .9);
-                line(-11, 17, 12, 8 + wave * 4, '#efb963', 1.2);
-                disk(0, -11, 3.3, '#ffe2a1');
-                c.restore();
-            }
+            else if (h === 4)
+                incense();
             else if (h === 9) {
                 const width = 23 + 4 * wave;
                 for (let q = 6; q > 0; q--) {
@@ -545,11 +638,9 @@ function clock(initial, notify) {
             }
             text(terms[i][0][0], -21, 0, 34, white);
             text(terms[i][0][1], 21, 0, 34, white);
-            const sights = ['新芽', '雨滴', '春雷', '纸鸢', '轻舟', '茶叶', '荷尖', '青麦', '麦穗', '长日', '青竹', '蜻蜓', '枫叶', '折扇', '朝露', '日月', '归雁', '霜叶', '银杏', '雪晶', '雪松', '冰凌', '雾凇', '红梅'];
-            if (running)
-                text(sights[i][0] + '  ' + sights[i][1], 0, 42, 14, '#ecd4a7');
-            else
-                text(terms[i][3], 0, 43, 16, '#f6e4bf');
+            c.shadowColor = 'rgba(1,7,9,.9)';
+            c.shadowBlur = 6;
+            text(terms[i][3], 0, 44, 17.8, '#fff0cf');
         }
         c.restore();
     }
