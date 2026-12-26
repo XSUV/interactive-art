@@ -43,19 +43,29 @@ p{font-size:13px;letter-spacing:.15em;color:#e3d3b5;margin:0}
 <button id="play" aria-label="暂停流转"><svg viewBox="0 0 24 24"><path d="M6 4h3v16H6zM15 4h3v16h-3z"/></svg></button>
 <button id="next" aria-label="下一个节气"><svg viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></svg></button>
 </nav><p>点节气或沿圈拖动 · 点圆心暂停</p><span id="state" aria-live="polite"></span></footer>
-<audio id="bg" loop preload="auto" src="strings.mp3"></audio><audio id="chime" preload="auto" src="bell.mp3"></audio>
-<script src="clock.js"></script>
+<audio id="bg" loop preload="auto" src="year.mp3"></audio><audio id="chime" preload="auto" src="bell.mp3"></audio>
+<audio id="still" loop preload="none" src="strings.mp3"></audio><audio id="thunder" preload="auto" src="thunder.mp3"></audio>
+<script src="clock.js?v=2"></script>
 <script>
 const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
 const pics=[],bg=$('#bg'),chime=$('#chime'),music=$('#music'),play=$('#play')
+const bed=$('#still'),storm=$('#thunder')
 let on=false,chosen=false,lastSound=-1e3,active=null,stamp=0,ratio=1,dirty=true
 const face='"Songti SC",STSong,SimSun,"Noto Serif CJK SC",serif'
-bg.volume=.46;chime.volume=.27
+bg.volume=.69;bed.volume=.30;storm.volume=.71;chime.volume=.30
 function sound(v){
  on=v;chosen=true
  music.setAttribute('aria-pressed',String(v));music.setAttribute('aria-label',v?'关闭声音':'开启声音')
- if(v)bg.play().catch(()=>{if(on&&!document.hidden)sound(false)})
- else{bg.pause();chime.pause()}
+ if(v)score(dial.index,dial.playing)
+ else{bg.pause();bed.pause();chime.pause();storm.pause()}
+}
+function score(i,r){
+ if(r){
+   bed.pause();storm.pause();bg.currentTime=i;dial.sync(i)
+   bg.play().catch(()=>{if(on&&dial.playing&&!document.hidden)sound(false)})
+ }else{
+   bg.pause();bed.play().catch(()=>{})
+ }
 }
 function update(i,r,manual){
  $('#state').textContent=terms[i][0]+'。'+terms[i][3]
@@ -63,12 +73,13 @@ function update(i,r,manual){
  play.setAttribute('aria-label',r?'暂停流转':'继续流转')
  play.querySelector('path').setAttribute('d',r?'M6 4h3v16H6zM15 4h3v16h-3z':'M6 3L21 12 6 21Z')
  if(manual&&!chosen)sound(true)
+ else if(manual&&on)score(i,r)
  if(manual&&on&&performance.now()-lastSound>190){
-   lastSound=performance.now();chime.currentTime=0;chime.play().catch(()=>{})
+   lastSound=performance.now();const clip=i===2&&!r?storm:chime;clip.currentTime=0;clip.play().catch(()=>{})
  }
  dirty=true
 }
-const dial=clock(2,update)
+const dial=clock(0,update)
 function fit(){
  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(2.6,devicePixelRatio||1,Math.sqrt(4100000/(w*h)))
  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.scale(d,d)
@@ -78,7 +89,11 @@ function fit(){
  dirty=true
 }
 function paint(ms){
- if(ms-stamp>30||dirty){dial.frame(ctx,pics,stamp?ms-stamp:16,face);stamp=ms;dirty=false}
+ if(ms-stamp>21||dirty){
+   const sync=on&&dial.playing&&!bg.paused&&bg.readyState>=2
+   if(sync)dial.sync(bg.currentTime)
+   dial.frame(ctx,pics,stamp?ms-stamp:16,face);stamp=ms;dirty=false
+ }
  requestAnimationFrame(paint)
 }
 music.onclick=()=>sound(!on)
@@ -109,8 +124,8 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();dial.toggle()}
 })
 window.addEventListener('resize',fit)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)bg.pause();else if(on)sound(true);stamp=0})
-;['scenes.jpg','hands.webp','bloom.webp'].forEach((url,j)=>{
+document.addEventListener('visibilitychange',()=>{if(document.hidden){bg.pause();bed.pause();storm.pause()}else if(on)sound(true);stamp=0})
+;['scenes.jpg','hands.webp','bloom.webp','weather.jpg'].forEach((url,j)=>{
  const img=new Image();img.onload=()=>{pics[j]=img;dirty=true};img.src=url
 })
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)dial.pause()
