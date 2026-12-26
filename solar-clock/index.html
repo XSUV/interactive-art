@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>万物时钟 · 二十四节气 | 浮光集</title>
+<meta name="theme-color" content="#10221c">
+<meta name="description" content="指尖拨动二十四节气，让一枚春芽、一穗麦、一枝梅替时间行走。">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{--ink:#ffedc5;--thin:rgba(249,222,172,.56);margin:0;background:#10221c;color:var(--ink);font-family:"Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;touch-action:none;user-select:none;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:fixed;inset:max(env(safe-area-inset-top),4.2vh) 5.5vw auto;display:flex;align-items:center;justify-content:space-between;pointer-events:none;text-shadow:0 1px 6px #0a1d1a,0 0 22px #020904}
+h1{font-weight:normal;font-size:clamp(18px,2.6vh,27px);margin:0;letter-spacing:.25em;display:flex;align-items:center;gap:12px}
+h1 svg{width:1.16em;height:1.4em}
+button{cursor:pointer;pointer-events:auto;background:none;border:none;color:inherit;min-width:44px;height:44px;display:grid;place-items:center;outline-offset:4px;padding:0}
+button:focus-visible,canvas:focus-visible{outline:1px solid #ffe0a4}
+svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+#music,#play{border:1px solid var(--thin);border-radius:50%;background:rgba(10,19,14,.26)}
+#music svg{width:20px;height:20px}#music[aria-pressed=false] path:nth-child(2){display:none}
+#music[aria-pressed=true] path:last-child{display:none}
+#music[aria-pressed=true] path:nth-child(2){animation:breathe 1.4s ease-in-out infinite alternate;transform-origin:center}
+@keyframes breathe{to{transform:scaleY(.54)}}
+footer{position:fixed;left:0;width:100%;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:clamp(9px,2vh,24px);text-shadow:0 2px 8px #051210}
+nav{display:flex;align-items:center;gap:24px}
+#play{width:48px;height:48px}
+#play svg{height:18px;width:18px;fill:currentColor;stroke-width:.6}
+p{font-size:13px;letter-spacing:.15em;color:#e3d3b5;margin:0}
+#state{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+@media (max-height:660px){header{top:2.5vh}h1{font-size:16px}footer{gap:6px}nav{gap:14px}#play{height:40px;width:40px;min-width:40px}p{font-size:11px}}
+@media (max-height:530px) and (orientation:landscape){footer{left:auto;right:3vw;width:auto;top:auto!important;bottom:7vh}nav{gap:0}p{display:none}header{inset:4vh 4vw auto}h1{font-size:15px}h1 svg{display:none}}
+</style>
+</head>
+<body>
+<canvas tabindex="0" aria-label="二十四节气时钟，点击节气或沿圆盘拖动，左右方向键切换，空格暂停或播放"></canvas>
+<header>
+<h1><svg viewBox="0 0 32 36" aria-hidden="true"><circle cx="16" cy="18" r="14"/><path d="M12 34Q13 24 19 13M15 25Q5 21 8 12Q16 15 15 25M18 17Q16 7 24 2Q26 11 18 17M16 22Q18 15 27 16Q22 23 16 22"/></svg>万物时钟</h1>
+<button id="music" aria-label="开启声音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 10v4M21 10v4"/><path d="M7 6v12M12 3v18M17 7v10"/><path d="M7 7v10M12 8v8M17 7v10M3 21L21 3"/></svg></button>
+</header>
+<footer><nav aria-label="拨动四时">
+<button id="prev" aria-label="上一个节气"><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg></button>
+<button id="play" aria-label="暂停流转"><svg viewBox="0 0 24 24"><path d="M6 4h3v16H6zM15 4h3v16h-3z"/></svg></button>
+<button id="next" aria-label="下一个节气"><svg viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></svg></button>
+</nav><p>点节气或沿圈拖动 · 点圆心暂停</p><span id="state" aria-live="polite"></span></footer>
+<audio id="bg" loop preload="auto" src="strings.mp3"></audio><audio id="chime" preload="auto" src="bell.mp3"></audio>
+<script src="clock.js"></script>
+<script>
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
+const pics=[],bg=$('#bg'),chime=$('#chime'),music=$('#music'),play=$('#play')
+let on=false,chosen=false,lastSound=-1e3,active=null,stamp=0,ratio=1,dirty=true
+const face='"Songti SC",STSong,SimSun,"Noto Serif CJK SC",serif'
+bg.volume=.46;chime.volume=.27
+function sound(v){
+ on=v;chosen=true
+ music.setAttribute('aria-pressed',String(v));music.setAttribute('aria-label',v?'关闭声音':'开启声音')
+ if(v)bg.play().catch(()=>{if(on&&!document.hidden)sound(false)})
+ else{bg.pause();chime.pause()}
+}
+function update(i,r,manual){
+ $('#state').textContent=terms[i][0]+'。'+terms[i][3]
+ $('footer p').textContent=r?'点节气或沿圈拖动 · 点圆心暂停':'沿圈拖动 · 点圆心继续流转'
+ play.setAttribute('aria-label',r?'暂停流转':'继续流转')
+ play.querySelector('path').setAttribute('d',r?'M6 4h3v16H6zM15 4h3v16h-3z':'M6 3L21 12 6 21Z')
+ if(manual&&!chosen)sound(true)
+ if(manual&&on&&performance.now()-lastSound>190){
+   lastSound=performance.now();chime.currentTime=0;chime.play().catch(()=>{})
+ }
+ dirty=true
+}
+const dial=clock(2,update)
+function fit(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(2.6,devicePixelRatio||1,Math.sqrt(4100000/(w*h)))
+ canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.scale(d,d)
+ dial.resize(w,h)
+ const {foot,S}=dial.layout
+ $('footer').style.top=Math.min(h-$('footer').offsetHeight-Math.max(14,h*.037),foot+Math.max(65*S,(h-foot)*.38))+'px'
+ dirty=true
+}
+function paint(ms){
+ if(ms-stamp>30||dirty){dial.frame(ctx,pics,stamp?ms-stamp:16,face);stamp=ms;dirty=false}
+ requestAnimationFrame(paint)
+}
+music.onclick=()=>sound(!on)
+play.onclick=()=>dial.toggle()
+$('#prev').onclick=()=>dial.select(dial.index-1)
+$('#next').onclick=()=>dial.select(dial.index+1)
+canvas.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return
+ canvas.setPointerCapture(e.pointerId)
+ active={id:e.pointerId,x:e.clientX,y:e.clientY,drag:false}
+ if(!chosen)sound(true)
+}
+canvas.onpointermove=e=>{
+ if(active?.id!==e.pointerId)return
+ const x=e.clientX,y=e.clientY
+ if(Math.hypot(x-active.x,y-active.y)>6)active.drag=true
+ if(active.drag)dial.tap(x,y,true)
+}
+canvas.onpointerup=e=>{
+ if(active?.id!==e.pointerId)return
+ if(!active.drag)dial.tap(e.clientX,e.clientY)
+ active=null
+}
+canvas.onpointercancel=()=>active=null
+window.addEventListener('keydown',e=>{
+ if(e.key==='ArrowRight')dial.select(dial.index+1)
+ if(e.key==='ArrowLeft')dial.select(dial.index-1)
+ if(e.code==='Space'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();dial.toggle()}
+})
+window.addEventListener('resize',fit)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)bg.pause();else if(on)sound(true);stamp=0})
+;['scenes.jpg','hands.webp','bloom.webp'].forEach((url,j)=>{
+ const img=new Image();img.onload=()=>{pics[j]=img;dirty=true};img.src=url
+})
+if(matchMedia('(prefers-reduced-motion:reduce)').matches)dial.pause()
+update(dial.index,dial.playing,false);fit();requestAnimationFrame(paint)
+</script>
+</body></html>
