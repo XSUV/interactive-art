@@ -97,18 +97,24 @@ function clock(initial, notify) {
         function disk(x, y, r, fill) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, turn); c.fill(); }
         function ring(x, y, r, color, w, start = 0, end = turn) { c.beginPath(); c.arc(x, y, r, start, end); c.lineWidth = w; c.strokeStyle = color; c.stroke(); }
         function line(x, y, x2, y2, stroke, w) { c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.lineWidth = w; c.strokeStyle = stroke; c.stroke(); }
+        // Native Lynx can flatten transparent gradient stops to opaque black.
+        // Circular paths only: no transparent gradient rectangles, including on rotated hands.
         function halo(x, y, r, col, n) {
-            if (c.createRadialGradient) {
-                const g = c.createRadialGradient(x, y, 0, x, y, r);
-                g.addColorStop(0, 'rgba(' + col + ',' + n + ')');
-                g.addColorStop(.34, 'rgba(' + col + ',' + n * .36 + ')');
-                g.addColorStop(1, 'rgba(' + col + ',0)');
-                c.fillStyle = g;
-                c.fillRect(x - r, y - r, r * 2, r * 2);
+            const count = r > 46 ? 18 : 12;
+            const peak = clamp(n, 0, .985);
+            let outer = 0;
+            c.save();
+            c.fillStyle = 'rgb(' + col + ')';
+            for (let j = count; j > 0; j--) {
+                const edge = j / count, q = (j - .64) / count;
+                const v = peak * Math.pow(1 - q, 2.2);
+                c.globalAlpha = (v - outer) / (1 - outer);
+                c.beginPath();
+                c.arc(x, y, r * edge, 0, turn);
+                c.fill();
+                outer = v;
             }
-            else {
-                disk(x, y, r * .42, 'rgba(' + col + ',' + n * .2 + ')');
-            }
+            c.restore();
         }
         function text(str, x, y, size, color, font = serif) {
             c.font = size + 'px ' + font;
@@ -118,39 +124,55 @@ function clock(initial, notify) {
             c.fillText(str, x, y);
         }
         function bg(id, alpha = 1) {
-            const b = terms[id][2], more = b >= 6, img = pics[more ? 3 : 0] || pics[0], ext = more && pics[3];
+            const b = terms[id][2], hd = pics[4 + b];
+            const more = b >= 6, img = hd || pics[more ? 3 : 0] || pics[0], ext = more && pics[3];
             c.globalAlpha = alpha;
             if (!img) {
                 c.fillStyle = '#0b1b1d';
                 c.fillRect(0, 0, W, H);
             }
+            else if (hd) {
+                const iw = img.naturalWidth || img.width || (b === 6 ? 1024 : 864);
+                const ih = img.naturalHeight || img.height || (b === 6 ? 1536 : 1728);
+                const zoom = 1.012 + .006 * Math.sin(t * .23 + b) + (id === i ? .025 * kick + .016 * (1 - relax) : .02);
+                const fit = Math.max(W / iw, H / ih) * zoom;
+                const sw = Math.min(iw, W / fit), sh = Math.min(ih, H / fit);
+                const px = b === 6 ? .365 : .5 + .045 * Math.sin(t * .29);
+                const py = b === 6 ? .72 : b === 1 ? .35 : b === 12 ? .24 : .45 + .036 * Math.sin(t * .21);
+                c.drawImage(img, (iw - sw) * px, (ih - sh) * py, sw, sh, 0, 0, W, H);
+            }
             else {
                 const n = ext ? b - 6 : b % 6, tile = ext ? 362 : 512, cols = ext ? 4 : 3;
-                const drift = .012 * Math.sin(t * .32 + b);
-                const z = 1.045 + drift + (id === i ? .071 * kick + .052 * (1 - relax) : .07);
-                const size = tile - 8, sw = size * clamp(W / H, .64, 1) / z, sh = size * clamp(H / W, .64, 1) / z;
-                const px = (ext ? .5 : [.13, .31, .84, .19, .80, .66][n]) + .042 * Math.sin(t * .31);
-                const sx = 4 + n % cols * tile + (size - sw) * px, sy = 4 + Math.floor(n / cols) * tile + (size - sh) * (ext ? .5 : .27);
-                const k = (img.naturalWidth || img.width || tile * cols) / (tile * cols);
+                const size = tile - 8, sw = size * clamp(W / H, .64, 1), sh = size * clamp(H / W, .64, 1);
+                const px = ext ? .5 : [.13, .31, .84, .19, .80, .66][n];
+                const sx = 4 + n % cols * tile + (size - sw) * px, sy = 4 + Math.floor(n / cols) * tile + (size - sh) * (ext ? .5 : .28);
+                const k = (img.naturalWidth || img.width || (tile * cols)) / (tile * cols);
                 c.drawImage(img, sx * k, sy * k, sw * k, sh * k, 0, 0, W, H);
             }
-            c.fillStyle = 'rgba(1,8,12,' + ([.24, .37, .22, .24, .35, .26, .26, .34, .36, .40, .48, .51, .35, .45, .46, .35, .5, .36][b]) + ')';
+            c.fillStyle = '#01090c';
+            c.globalAlpha = alpha * [.29, .46, .15, .42, .35, .28, .17, .22, .43, .39, .4, .49, .47, .44, .4, .34, .56, .33][b];
             c.fillRect(0, 0, W, H);
+            c.globalAlpha = 1;
         }
         c.save();
         if (blend < 1 && terms[i][2] !== terms[was][2] && pics[0]) {
             bg(was);
             bg(i, blend);
-            c.globalAlpha = 1;
         }
         else
             bg(i);
-        const shade = c.createLinearGradient(0, 0, 0, H);
-        shade.addColorStop(0, 'rgba(5,10,9,.10)');
-        shade.addColorStop(.46, 'rgba(1,8,8,.12)');
-        shade.addColorStop(1, 'rgba(1,9,9,.75)');
-        c.fillStyle = shade;
+        // A dimmer lower half keeps the verse legible without a native gradient brush.
+        c.save();
+        c.fillStyle = '#010909';
+        c.globalAlpha = .1;
         c.fillRect(0, 0, W, H);
+        const bands = 60, rows = c.canvas?.height || Math.round(H * 2);
+        for (let j = 1; j <= bands; j++) {
+            const y = Math.round(rows * (.49 + .51 * (j - 1) / bands)), end = Math.round(rows * (.49 + .51 * j / bands));
+            c.globalAlpha = .695 * ((j - .5) / bands) ** 1.16;
+            c.fillRect(0, y * H / rows, W, (end - y) * H / rows);
+        }
+        c.restore();
         if (onlyArt) {
             c.restore();
             return;
@@ -162,6 +184,8 @@ function clock(initial, notify) {
             c.globalAlpha = (.34 + .25 * Math.sin(seed + t * 1.3)) * (.34 + sp * .63);
             if (i === 4)
                 c.globalAlpha *= .32;
+            if (i === 1)
+                c.globalAlpha *= .68;
             if (rain)
                 line(x, y, x - 1.7 * S, y + 14 * S, '#ddf1e7', .68 * S);
             else if (autumn && j % 3 === 1) {
@@ -184,7 +208,7 @@ function clock(initial, notify) {
             for (let j = 0; j < 5; j++) {
                 const phase = mod(t * .45 + j * .39, 1);
                 c.save();
-                c.translate(W * (.06 + mod(j * .618, .87)), H * (.56 + .3 * mod(j * .84, 1)));
+                c.translate(W * (.06 + mod(j * .618, .87)), H * ((i === 1 ? .72 : .56) + (i === 1 ? .22 : .3) * mod(j * .84, 1)));
                 c.scale(S, S * .24);
                 ring(0, 0, 3 + phase * 48, 'rgba(190,226,214,' + (.23 * (1 - phase) ** 2) + ')', 1.2);
                 c.restore();
@@ -204,14 +228,13 @@ function clock(initial, notify) {
             if (cardinal)
                 disk(x * 119, y * 119, 1.6, gold);
         }
-        if (c.createRadialGradient) {
-            const shadow = c.createRadialGradient(0, 0, 143, 0, 0, 202);
-            shadow.addColorStop(0, 'rgba(2,8,8,0)');
-            shadow.addColorStop(.48, terms[i][2] === 4 ? 'rgba(1,6,7,.60)' : 'rgba(1,6,7,.43)');
-            shadow.addColorStop(1, 'rgba(1,6,7,0)');
-            c.fillStyle = shadow;
-            c.fillRect(-203, -203, 406, 406);
+        // Feather the lettering with circular strokes, independent of host shader support.
+        c.save();
+        for (let band = 0; band < 12; band++) {
+            c.globalAlpha = (terms[i][2] === 4 ? .076 : .051) * (1 - .21 * Math.cos(band * .27));
+            ring(0, 0, 171, '#040d0e', 54 - 4.75 * band);
         }
+        c.restore();
         if (i === 4)
             offerings(f / 1000);
         for (let j = 0; j < 24; j++) {
@@ -220,8 +243,8 @@ function clock(initial, notify) {
             if (lit)
                 halo(x, y, 36 + 15 * kick, '255,179,59', .49 + .32 * kick);
             c.shadowColor = '#07100d';
-            c.shadowBlur = 7;
-            text(terms[j][0], x, y, lit ? 21 + 2 * kick : small ? 15.65 : 15, lit ? '#fff1bc' : j % 6 === 0 ? '#ffe2aa' : running ? 'rgba(255,248,222,.73)' : 'rgba(255,248,222,.98)');
+            c.shadowBlur = 5;
+            text(terms[j][0], x, y, lit ? 21 + 2 * kick : small ? 15.65 : 15, lit ? '#fff1bc' : j % 6 === 0 ? '#ffe2aa' : running ? 'rgba(255,248,222,.85)' : 'rgba(255,248,222,.98)');
             c.shadowBlur = 0;
         }
         c.save();
@@ -337,14 +360,7 @@ function clock(initial, notify) {
                 const lean = r * (.29 + .18 * Math.cos(v));
                 c.scale(r * (.25 + .75 * Math.abs(angle)), r);
                 c.globalAlpha = depth * (r > 9 ? .95 : .67);
-                const paper = c.createLinearGradient(-1, -.22, 1, .26);
-                paper.addColorStop(0, '#908675');
-                paper.addColorStop(.36, '#f3e9d4');
-                paper.addColorStop(.51, '#efe7d7');
-                paper.addColorStop(.54, '#aba697');
-                paper.addColorStop(.88, '#e1dbbf');
-                paper.addColorStop(1, '#856c54');
-                c.fillStyle = paper;
+                c.fillStyle = angle > .08 ? '#e9e0ca' : '#c2baa7';
                 // Round cut paper with a square central opening and gently buckled edges.
                 c.beginPath();
                 for (let j = 0; j <= 36; j++) {
@@ -401,11 +417,9 @@ function clock(initial, notify) {
             // Smoke rises in world coordinates even while the dial is turning.
             for (let j = 0; j < 12; j++) {
                 const k = j / 11 - .5;
-                const mist = c.createLinearGradient(0, 1, 0, -108);
-                mist.addColorStop(0, 'rgba(243,238,221,.32)');
-                mist.addColorStop(.22, 'rgba(236,242,236,.19)');
-                mist.addColorStop(.58, 'rgba(202,224,231,.095)');
-                mist.addColorStop(1, 'rgba(207,226,238,0)');
+                c.lineWidth = 1.12 + 2.2 * (.5 - Math.abs(k));
+                c.lineJoin = 'round';
+                c.strokeStyle = '#ecf0eb';
                 c.beginPath();
                 c.moveTo(0, 1);
                 for (let m = 1; m <= 41; m++) {
@@ -413,11 +427,13 @@ function clock(initial, notify) {
                     const dx = -99 * Math.pow(v, 1.37) + Math.sin(v * 14 - age * 3.1 + k * .77) * 16 * Math.sqrt(v) + k * 26 * v;
                     const dy = -96 * v + 7 * Math.sin(v * 11 - age * 2 + k * 2) * v;
                     c.lineTo(dx, dy);
+                    if (m % 6 === 0 || m === 41) {
+                        c.globalAlpha = .29 * (1 - v) ** 1.32;
+                        c.stroke();
+                        c.beginPath();
+                        c.moveTo(dx, dy);
+                    }
                 }
-                c.strokeStyle = mist;
-                c.lineWidth = 1.12 + 2.2 * (.5 - Math.abs(k));
-                c.lineJoin = 'round';
-                c.stroke();
             }
             for (let j = 0; j < 7; j++) {
                 const p = mod(age * .72 + j * .37, 1);
@@ -429,10 +445,10 @@ function clock(initial, notify) {
         function sceneHand(h) {
             const wave = Math.sin(t * 4.3), mist = '#e4f6ff';
             if (h === 1) {
-                const travel = mod(f / 970, 1), z = 132 - 115 * travel ** 1.8;
+                const travel = mod(f / 970, 1), z = 116 - 99 * travel ** 1.8;
                 line(0, -140, 0, -z, '#d3f6ff', 1.36);
                 polygon([-1, -z - 35, 5, -z, -5, -z], 'rgba(180,229,255,.51)');
-                drop(0, -z, 8.4);
+                drop(0, -z, 9.1);
                 drop(0, -(z + 142) * .5, 3);
                 for (let k = 0; k < 3; k++) {
                     const p = mod(travel + k / 3, 1);
